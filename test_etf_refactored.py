@@ -20,11 +20,14 @@ from config import (
     MIN_TRADING_DAYS_1Y, MIN_TRADING_DAYS_5Y,
     MIN_DOLLAR_VOL_20_ETF, UPTREND_5Y_THRESHOLD, UPTREND_5Y_BONUS_ETF,
     TRADING_DAYS_PER_WEEK, TRADING_DAYS_PER_3MONTHS,
+    EXPENSE_RATIO_MAX,
     TOP_N, WEIGHTS_ETF, MAX_WORKERS, RESULTS_DIR, AUTO_SAVE_RESULTS,
     EXCLUDE_LEV_INV
 )
-from utils import rsi, calculate_multi_score, safe_pct
-from data_fetcher import fetch_history_with_retry, extract_dividend_yield_ttm
+from utils import rsi, calculate_multi_score, calculate_mdd, safe_pct, safe_clip
+from data_fetcher import (
+    fetch_history_with_retry, fetch_info_with_retry, extract_dividend_yield_ttm
+)
 from etf_utils import get_etf_list_by_plain_text, is_leveraged_or_inverse
 
 # =========================
@@ -135,10 +138,25 @@ def analyze_etf(symbol: str) -> dict:
 
         is_uptrend_5y = int(long_ret_5y > UPTREND_5Y_THRESHOLD)
 
-        # 9) 배당수익률
-        div_yield = extract_dividend_yield_ttm(symbol, h1y)
+        # 9) MDD (1년 기준)
+        mdd_1y = calculate_mdd(c1y)
 
-        # 10) 가격 정보
+        # 10) info 데이터 (운용보수, AUM, 배당수익률)
+        info = fetch_info_with_retry(symbol)
+        expense_ratio = safe_clip(info.get('expenseRatio'), hi=EXPENSE_RATIO_MAX)
+        aum = info.get('totalAssets')
+        if aum is not None:
+            try:
+                aum = float(aum)
+            except (ValueError, TypeError):
+                aum = np.nan
+        else:
+            aum = np.nan
+
+        # 11) 배당수익률 (info를 전달하여 중복 호출 방지)
+        div_yield = extract_dividend_yield_ttm(symbol, h1y, info=info)
+
+        # 12) 가격 정보
         last_price = float(c1y.iloc[-1]) if len(c1y) else None
         high_52w = float(c1y.max()) if len(c1y) else None
         low_52w = float(c1y.min()) if len(c1y) else None
@@ -158,6 +176,9 @@ def analyze_etf(symbol: str) -> dict:
             "거래량변화율(20일)": float(vol_change20) if pd.notna(vol_change20) else None,
             "5년수익률": long_ret_5y,
             "5년우상향": is_uptrend_5y,
+            "MDD": mdd_1y,
+            "운용보수": expense_ratio,
+            "AUM": aum,
             "배당수익률": div_yield,
             "스코어대상": True
         }
@@ -259,6 +280,9 @@ def main():
         "rank_vol": ("20일변동성", False),
         "rank_rsi": ("RSI거리", False),
         "rank_liquidity": ("20일평균거래대금", True),
+        "rank_expense": ("운용보수", False),
+        "rank_mdd": ("MDD", True),
+        "rank_aum": ("AUM", True),
     }
 
     # 6) 멀티팩터 스코어 계산
@@ -286,7 +310,7 @@ def main():
         return "" if pd.isna(x) else f"{x:.2f}"
 
     display = topN.copy()
-    for c in ["1주수익률", "3개월수익률", "1년수익률", "5년수익률", "배당수익률"]:
+    for c in ["1주수익률", "3개월수익률", "1년수익률", "5년수익률", "배당수익률", "MDD"]:
         if c in display.columns:
             display[c] = display[c].apply(fmt_pct)
     if "거래량변화율(20일)" in display.columns:
@@ -296,6 +320,12 @@ def main():
             display[c] = display[c].apply(fmt_price)
     if "20일평균거래대금" in display.columns:
         display["20일평균거래대금"] = display["20일평균거래대금"].apply(fmt_num_10k)
+    if "운용보수" in display.columns:
+        display["운용보수(%)"] = display["운용보수"].apply(fmt_pct)
+    if "AUM" in display.columns:
+        display["AUM(억달러)"] = display["AUM"].apply(
+            lambda x: "" if pd.isna(x) else f"{x/1e8:,.2f}"
+        )
 
     # 9) 결과 출력
     view_cols = [
@@ -304,7 +334,9 @@ def main():
         "1주수익률", "3개월수익률", "1년수익률",
         "20일변동성", "RSI14", "RSI거리", "거래량변화율(20일)",
         "20일평균거래대금",
-        "5년수익률", "5년우상향", "배당수익률"
+        "5년수익률", "5년우상향",
+        "MDD", "운용보수(%)", "AUM(억달러)",
+        "배당수익률"
     ]
     view_cols = [c for c in view_cols if c in display.columns]
 

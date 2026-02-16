@@ -1,5 +1,30 @@
 # 변경 이력
 
+## v2.1 - 팩터 확장 (2025)
+
+### 신규 팩터
+
+#### 주식 (+6개, 총 19개)
+- **52주 고가 근접도**: 현재가 / 52주 최고가 (1에 가까울수록 상위)
+- **MDD**: 1년 최대 낙폭 (값이 0에 가까울수록 상위)
+- **ROE**: 자기자본이익률 (`info['returnOnEquity']`)
+- **부채비율**: Debt-to-Equity (`info['debtToEquity']`, 낮을수록 상위)
+- **FCF 수익률**: Free Cash Flow / Market Cap (높을수록 상위)
+- **베타**: 시장 대비 변동성 (`info['beta']`, 낮을수록 상위)
+
+#### ETF (+3개, 총 12개)
+- **MDD**: 1년 최대 낙폭
+- **운용 보수**: Expense Ratio (`info['expenseRatio']`, 낮을수록 상위)
+- **AUM**: 운용자산 규모 (`info['totalAssets']`, 클수록 상위)
+
+### 변경 사항
+- `config.py`: 클리핑 상수 추가 (DE_RATIO_MAX, BETA_MIN/MAX, ROE_MIN/MAX, FCF_YIELD_MIN/MAX, EXPENSE_RATIO_MAX)
+- `utils.py`: `calculate_mdd()` 공용 함수 추가
+- `test_etf_refactored.py`: `fetch_info_with_retry()` 호출 추가 (운용보수/AUM/배당 info 공유)
+- `test_smoke.py`: MDD 함수 테스트 추가
+
+---
+
 ## v2.0 - 리팩토링 (2024)
 
 ### 주요 개선사항

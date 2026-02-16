@@ -43,17 +43,17 @@ test_etf_refactored.py   (위 모듈 전체 임포트)
 - **utils.py** — 공통 유틸리티: RSI 계산(Wilder 방식), 선형회귀 기반 상승추세 판별, Wikipedia 테이블 스크래핑(재시도/폴백), 멀티팩터 점수 계산, 종목 목록 로더(S&P 500/NASDAQ 100/S&P 400).
 - **data_fetcher.py** — 스레드 안전한 yfinance 데이터 수집. `RateLimiter` 클래스로 호출 속도 제한, 지수 백오프 재시도, 배당수익률 추출(TTM 우선, info 필드 폴백), SPY 기준 수익률 조회.
 - **etf_utils.py** — Wikipedia에서 ETF 목록 스크래핑(일반 텍스트 파싱), 레버리지/인버스 ETF 필터링(티커 힌트 및 정규식 패턴).
-- **test_daily_refactored.py** — 주식 스크리닝 메인 스크립트. `yf.download()`로 일괄 배치 다운로드 후 개별 종목 병렬 분석(ThreadPoolExecutor, 8 워커). 13개 팩터 점수 산출.
-- **test_etf_refactored.py** — ETF 스크리닝 메인 스크립트. 개별 ETF별 `fetch_history_with_retry()`로 데이터 수집 후 병렬 분석. 9개 팩터 점수 산출. (배치 다운로드 미사용)
-- **test_smoke.py** — 스모크 테스트. `fix_symbol`, `rsi`, `uptrend_by_regression`, `fetch_history_with_retry` 기본 동작 검증.
+- **test_daily_refactored.py** — 주식 스크리닝 메인 스크립트. `yf.download()`로 일괄 배치 다운로드 후 개별 종목 병렬 분석(ThreadPoolExecutor, 8 워커). 19개 팩터 점수 산출.
+- **test_etf_refactored.py** — ETF 스크리닝 메인 스크립트. 개별 ETF별 `fetch_history_with_retry()`로 데이터 수집 후 병렬 분석. 12개 팩터 점수 산출. (배치 다운로드 미사용)
+- **test_smoke.py** — 스모크 테스트. `fix_symbol`, `rsi`, `uptrend_by_regression`, `calculate_mdd`, `fetch_history_with_retry` 기본 동작 검증.
 
 ## 멀티팩터 점수 산출
 
 점수가 낮을수록 순위가 높다. 산출 공식: `score = Σ(rank_i × weight_i) - uptrend_bonus`
 
-**주식 팩터 (13개):** 1주/3개월/1년 수익률, 20일 변동성, RSI 60 이격도, 거래량 변화율, PER, PBR, 배당수익률, EPS 성장률, 매출 성장률, 이익률, 5년 수익률. 가중치는 `config.WEIGHTS_STOCK` 참조.
+**주식 팩터 (19개):** 1주/3개월/1년 수익률, 20일 변동성, RSI 60 이격도, 거래량 변화율, PER, PBR, 배당수익률, EPS 성장률, 매출 성장률, 이익률, 5년 수익률, 52주 고가 근접도, MDD, ROE, 부채비율, FCF 수익률, 베타. 가중치는 `config.WEIGHTS_STOCK` 참조.
 
-**ETF 팩터 (9개):** 1주/3개월/1년 수익률, 20일 변동성, RSI 60 이격도, 거래량 변화율, 평균 거래대금, 5년 수익률, 배당수익률. 가중치는 `config.WEIGHTS_ETF` 참조.
+**ETF 팩터 (12개):** 1주/3개월/1년 수익률, 20일 변동성, RSI 60 이격도, 거래량 변화율, 평균 거래대금, 5년 수익률, 배당수익률, MDD, 운용 보수, AUM. 가중치는 `config.WEIGHTS_ETF` 참조.
 
 누락된 팩터는 자동으로 제외되고 가중치가 동적으로 재정규화된다 (WEIGHTS_STOCK 원본 합계는 1.20이지만 정규화로 1.0이 됨).
 

@@ -23,10 +23,12 @@ from config import (
     MIN_DOLLAR_VOL_20_STOCK, UPTREND_5Y_THRESHOLD, UPTREND_5Y_BONUS_STOCK,
     TRADING_DAYS_PER_WEEK, TRADING_DAYS_PER_3MONTHS,
     PER_MIN, PER_MAX, PBR_MIN, PBR_MAX, DIV_YIELD_MIN, DIV_YIELD_MAX,
+    DE_RATIO_MAX, BETA_MIN, BETA_MAX, ROE_MIN, ROE_MAX,
+    FCF_YIELD_MIN, FCF_YIELD_MAX,
     TOP_N, WEIGHTS_STOCK, MAX_WORKERS, RESULTS_DIR, AUTO_SAVE_RESULTS
 )
 from utils import (
-    fix_symbol, safe_clip, rsi, uptrend_by_regression,
+    fix_symbol, safe_clip, rsi, uptrend_by_regression, calculate_mdd,
     load_sp500, load_nasdaq100, load_sp400,
     calculate_multi_score, format_output_dataframe
 )
@@ -137,7 +139,22 @@ def analyze_stock(
         rev_g = info.get('revenueGrowth', np.nan)
         pmargin = info.get('profitMargins', np.nan)
 
-        # 10) 가격 정보
+        # 10) 신규 팩터 (info에서 추출)
+        roe = safe_clip(info.get('returnOnEquity'), lo=ROE_MIN, hi=ROE_MAX)
+        de_ratio = safe_clip(info.get('debtToEquity'), hi=DE_RATIO_MAX)
+        beta = safe_clip(info.get('beta'), lo=BETA_MIN, hi=BETA_MAX)
+
+        fcf = info.get('freeCashflow')
+        mcap = info.get('marketCap')
+        fcf_yield = np.nan
+        if fcf is not None and mcap is not None and mcap > 0:
+            fcf_yield = safe_clip(fcf / mcap, lo=FCF_YIELD_MIN, hi=FCF_YIELD_MAX)
+
+        # 11) 52주 고가 근접도 & MDD (가격 데이터에서 계산)
+        high_52w_ratio = float(close.iloc[-1] / close.max()) if len(close) > 0 and close.max() > 0 else np.nan
+        mdd_1y = calculate_mdd(close)
+
+        # 12) 가격 정보
         last_price = float(close.iloc[-1]) if len(close) else np.nan
         high_52w = float(close.max()) if len(close) else np.nan
         low_52w = float(close.min()) if len(close) else np.nan
@@ -163,6 +180,12 @@ def analyze_stock(
             'EPS성장률': eps_g,
             '매출성장률': rev_g,
             '순이익률': pmargin,
+            '52주고가근접도': high_52w_ratio,
+            'MDD': mdd_1y,
+            'ROE': roe,
+            '부채비율': de_ratio,
+            'FCF수익률': fcf_yield,
+            '베타': beta,
             '최근20일평균거래대금': avg_dollar_vol_20
         }
 
@@ -313,6 +336,12 @@ def main():
         'rank_profit': ('순이익률', True),
         'rank_vol': ('20일변동성(%)', False),
         'rank_rsi': ('RSI거리', False),
+        'rank_52whigh': ('52주고가근접도', True),
+        'rank_mdd': ('MDD', True),
+        'rank_roe': ('ROE', True),
+        'rank_de': ('부채비율', False),
+        'rank_fcfy': ('FCF수익률', True),
+        'rank_beta': ('베타', False),
     }
 
     # 7) 멀티팩터 스코어 계산
@@ -333,7 +362,8 @@ def main():
     percent_cols = [
         '1주수익률', '3개월수익률', '1년수익률',
         '거래량변화율(20일)', '5년수익률', '배당수익률',
-        'EPS성장률', '매출성장률', '순이익률'
+        'EPS성장률', '매출성장률', '순이익률',
+        'MDD', 'ROE', 'FCF수익률', '52주고가근접도'
     ]
     price_cols = ['현재가', '52주최고가', '52주최저가']
     large_num_cols = {
@@ -354,6 +384,7 @@ def main():
         '20일변동성(%)', 'RSI14', 'RSI거리', '거래량변화율(20일)',
         '5년수익률', '5년우상향',
         'PER', 'PBR', '배당수익률', 'EPS성장률', '매출성장률', '순이익률',
+        '52주고가근접도', 'MDD', 'ROE', '부채비율', 'FCF수익률', '베타',
         '최근20일평균거래대금(만달러)'
     ]
 

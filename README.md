@@ -4,7 +4,7 @@ S&P 500, NASDAQ 100, S&P 400 구성 종목 및 미국 상장 ETF를 대상으로
 
 ## 주요 특징
 
-- **다중 팩터 분석**: 모멘텀, 리스크, 밸류에이션, 펀더멘털 등 13가지 팩터 종합
+- **다중 팩터 분석**: 모멘텀, 리스크, 밸류에이션, 펀더멘털 등 주식 19개 / ETF 12개 팩터 종합
 - **병렬 처리**: ThreadPoolExecutor를 통한 빠른 데이터 수집
 - **자동 저장**: 분석 결과 자동 저장 (타임스탬프 포함)
 - **로깅 시스템**: 상세한 실행 로그 및 에러 추적
@@ -84,13 +84,23 @@ rank  티커  ETF명                    multi_score  현재가  ...
 - **20일 변동성**: 표준편차 기반 가격 변동성
 - **RSI**: Relative Strength Index (과매수/과매도)
 - **거래량 변화율**: 최근 수급 변화
+- **52주 고가 근접도** (주식): 현재가 / 52주 최고가
+- **MDD**: 최대 낙폭 (Maximum Drawdown)
+- **베타** (주식): 시장 대비 변동성
 
-### 밸류에이션 (주식만)
+### 밸류에이션/펀더멘털 (주식만)
 - **PER**: Price-to-Earnings Ratio
 - **PBR**: Price-to-Book Ratio
 - **EPS 성장률**: 분기 실적 성장률
 - **매출 성장률**: Revenue Growth
 - **순이익률**: Profit Margins
+- **ROE**: 자기자본이익률
+- **부채비율**: Debt-to-Equity Ratio
+- **FCF 수익률**: Free Cash Flow Yield
+
+### ETF 전용
+- **운용 보수**: Expense Ratio
+- **AUM**: 운용자산 규모
 
 ### 기타
 - **배당수익률**: TTM 기준 배당수익률

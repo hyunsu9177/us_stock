@@ -34,6 +34,14 @@ PBR_MIN = 0
 PBR_MAX = 20
 DIV_YIELD_MIN = 0
 DIV_YIELD_MAX = 0.2
+DE_RATIO_MAX = 500       # 부채비율 상한 (%)
+BETA_MIN = -1
+BETA_MAX = 3
+ROE_MIN = -1.0
+ROE_MAX = 2.0
+FCF_YIELD_MIN = -0.5
+FCF_YIELD_MAX = 1.0
+EXPENSE_RATIO_MAX = 0.03  # ETF 운용 보수 상한
 
 # =========================
 # 기술적 지표
@@ -74,6 +82,14 @@ WEIGHTS_STOCK = {
 
     # 장기 추세
     'rank_longret5y': 0.05,  # 5년 수익률
+
+    # 리스크/펀더멘털 확장
+    'rank_52whigh': 0.06,    # 52주 고가 근접도
+    'rank_mdd': 0.05,        # 최대 낙폭 (MDD)
+    'rank_beta': 0.04,       # 베타
+    'rank_roe': 0.06,        # ROE
+    'rank_de': 0.05,         # 부채비율
+    'rank_fcfy': 0.05,       # FCF 수익률
 }
 
 # =========================
@@ -89,6 +105,11 @@ WEIGHTS_ETF = {
     "rank_liquidity": 0.10,   # 20일 평균 거래대금
     "rank_longret5y": 0.20,   # 5년 수익률
     "rank_div": 0.05,         # 배당수익률
+
+    # 비용/규모 확장
+    "rank_expense": 0.06,     # 운용 보수
+    "rank_mdd": 0.05,         # 최대 낙폭 (MDD)
+    "rank_aum": 0.04,         # 운용자산 (AUM)
 }
 
 # =========================

@@ -87,6 +87,27 @@ def rsi(series: pd.Series, period: int = RSI_PERIOD) -> pd.Series:
 
 
 # =========================
+# 최대 낙폭 (MDD)
+# =========================
+def calculate_mdd(close: pd.Series) -> float:
+    """
+    최대 낙폭(Maximum Drawdown) 계산
+
+    Args:
+        close: 종가 시리즈
+
+    Returns:
+        MDD 값 (음수, 예: -0.30 = -30%). 데이터 부족 시 NaN.
+    """
+    close = close.dropna()
+    if len(close) < 2:
+        return np.nan
+    cummax = close.cummax()
+    drawdown = (close - cummax) / cummax
+    return float(drawdown.min())
+
+
+# =========================
 # 장기 추세 분석
 # =========================
 def uptrend_by_regression(
@@ -350,7 +371,8 @@ def format_output_dataframe(
                 display[new_col] = (display[orig_col] / divisor).round(2)
 
     # 기타 숫자 컬럼 반올림
-    for col in ['PER', 'PBR', 'RSI14', 'RSI거리', 'multi_score']:
+    for col in ['PER', 'PBR', 'RSI14', 'RSI거리', 'multi_score',
+                '부채비율', '베타', '52주고가근접도', '운용보수(%)']:
         if col in display.columns:
             display[col] = display[col].round(2)
 
