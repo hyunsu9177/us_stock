@@ -148,3 +148,9 @@ EXCLUDE_LEV_INV = True  # 레버리지/인버스 ETF 제외
 # =========================
 RESULTS_DIR = "results"
 AUTO_SAVE_RESULTS = True
+
+# =========================
+# Claude API 설정
+# =========================
+CLAUDE_MODEL = "claude-haiku-4-5-20251001"   # 빠르고 저렴한 모델
+CLAUDE_MAX_TOKENS = 300

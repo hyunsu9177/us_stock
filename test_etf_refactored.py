@@ -29,6 +29,7 @@ from data_fetcher import (
     fetch_history_with_retry, fetch_info_with_retry, extract_dividend_yield_ttm
 )
 from etf_utils import get_etf_list_by_plain_text, is_leveraged_or_inverse
+from ai_comment import generate_market_summary
 
 # =========================
 # 로깅 설정
@@ -39,6 +40,29 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 logging.getLogger("yfinance").setLevel(logging.ERROR)
+
+
+# =========================
+# ETF 테마 분류
+# =========================
+def classify_etf_theme(name: str) -> str:
+    """ETF명 키워드 매칭으로 테마 분류"""
+    upper = (name or '').upper()
+    if any(k in upper for k in ('EAFE', 'INTERNATIONAL', 'EUROPE', 'JAPAN', 'CANADA')):
+        return '해외선진국'
+    if any(k in upper for k in ('EMERGING', 'LATIN', 'MEXICO', 'KOREA')):
+        return '신흥국'
+    if any(k in upper for k in ('GOLD', 'SILVER', 'PLATINUM', 'PRECIOUS')):
+        return '금은'
+    if any(k in upper for k in ('ENERGY', 'OIL')):
+        return '에너지'
+    if 'VALUE' in upper:
+        return '밸류'
+    if any(k in upper for k in ('BOND', 'TREASURY', 'FIXED INCOME')):
+        return '채권'
+    if any(k in upper for k in ('REAL ESTATE', 'REIT')):
+        return '부동산'
+    return '기타'
 
 
 # =========================
@@ -143,7 +167,12 @@ def analyze_etf(symbol: str) -> dict:
 
         # 10) info 데이터 (운용보수, AUM, 배당수익률)
         info = fetch_info_with_retry(symbol)
-        expense_ratio = safe_clip(info.get('expenseRatio'), hi=EXPENSE_RATIO_MAX)
+        raw_er = info.get('netExpenseRatio') or info.get('expenseRatio')
+        # yfinance는 퍼센트 값 반환 (0.0945 = 0.0945%), 분수로 변환 필요
+        expense_ratio = safe_clip(
+            raw_er / 100 if raw_er is not None else None,
+            hi=EXPENSE_RATIO_MAX
+        )
         aum = info.get('totalAssets')
         if aum is not None:
             try:
@@ -241,7 +270,9 @@ def main():
             try:
                 result = future.result()
                 if result:
-                    result["ETF명"] = etf_name_map.get(symbol, "")
+                    etf_name = etf_name_map.get(symbol, "")
+                    result["ETF명"] = etf_name
+                    result["테마"] = classify_etf_theme(etf_name)
                     results.append(result)
             except Exception as e:
                 logger.error(f"{symbol}: Future 실행 오류 - {e}")
@@ -329,7 +360,7 @@ def main():
 
     # 9) 결과 출력
     view_cols = [
-        "rank", "티커", "ETF명", "multi_score",
+        "rank", "티커", "ETF명", "테마", "multi_score",
         "현재가", "52주최고가", "52주최저가",
         "1주수익률", "3개월수익률", "1년수익률",
         "20일변동성", "RSI14", "RSI거리", "거래량변화율(20일)",
@@ -351,7 +382,35 @@ def main():
         Path(RESULTS_DIR).mkdir(exist_ok=True)
         timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
         output_file = Path(RESULTS_DIR) / f"etf_top{TOP_N}_{timestamp}.csv"
-        display[view_cols].to_csv(output_file, index=False, encoding='utf-8-sig')
+
+        # 한줄요약 생성
+        today_str = datetime.now().strftime('%Y-%m-%d')
+        top3_str = ' '.join(
+            f"{i+1}위 {r['티커']}" for i, r in topN.head(3).iterrows()
+        )
+        valid_cnt = len(df)
+        uptrend_cnt = int(topN['5년우상향'].sum()) if '5년우상향' in topN.columns else 0
+        theme_counts = topN['테마'].value_counts().head(3)
+        theme_str = ' '.join(f"{t}({c})" for t, c in theme_counts.items())
+        summary_line = (
+            f"# {today_str} ETF 멀티팩터 Top{TOP_N}"
+            f" | 분석 {valid_cnt}종목(NYSE/NASDAQ/ARCA/BATS/AMEX)"
+            f" | {top3_str}"
+            f" | 테마 {theme_str}"
+            f" | 5년우상향 {uptrend_cnt}/{len(topN)}"
+        )
+
+        # AI 코멘트 생성
+        ai_comment = generate_market_summary(topN, "etf", WEIGHTS_ETF)
+
+        # 요약 + CSV 저장
+        with open(output_file, 'w', encoding='utf-8-sig', newline='') as f:
+            f.write(summary_line + '\n')
+            if ai_comment:
+                f.write(f"# AI코멘트: {ai_comment}\n")
+        display[view_cols].to_csv(
+            output_file, index=False, encoding='utf-8', mode='a'
+        )
         logger.info(f"결과 저장: {output_file}")
 
     logger.info("=== 스크리닝 완료 ===")

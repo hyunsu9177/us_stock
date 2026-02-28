@@ -33,6 +33,7 @@ from utils import (
     calculate_multi_score, format_output_dataframe
 )
 from data_fetcher import fetch_info_with_retry, extract_dividend_yield_ttm
+from ai_comment import generate_market_summary
 
 # =========================
 # 로깅 설정
@@ -122,6 +123,7 @@ def analyze_stock(
         # 8) info 데이터 (1회만 조회)
         ticker = yf.Ticker(symbol)
         info = fetch_info_with_retry(symbol)
+        sector = info.get('sector', '')
         per = safe_clip(info.get('trailingPE'), lo=PER_MIN, hi=PER_MAX)
         pbr = safe_clip(info.get('priceToBook'), lo=PBR_MIN, hi=PBR_MAX)
 
@@ -162,6 +164,7 @@ def analyze_stock(
         return {
             '티커': symbol,
             '회사명': name_map.get(symbol, ''),
+            '섹터': sector,
             '현재가': last_price,
             '52주최고가': high_52w,
             '52주최저가': low_52w,
@@ -378,7 +381,7 @@ def main():
     print("="*80)
 
     cols_show = [
-        'rank', '티커', '회사명', 'multi_score',
+        'rank', '티커', '회사명', '섹터', 'multi_score',
         '현재가', '52주최고가', '52주최저가',
         '1주수익률', '3개월수익률', '1년수익률',
         '20일변동성(%)', 'RSI14', 'RSI거리', '거래량변화율(20일)',
@@ -396,7 +399,35 @@ def main():
         Path(RESULTS_DIR).mkdir(exist_ok=True)
         timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
         output_file = Path(RESULTS_DIR) / f"daily_top{TOP_N}_{timestamp}.csv"
-        top_disp[cols_show].to_csv(output_file, index=False, encoding='utf-8-sig')
+
+        # 한줄요약 생성
+        today_str = datetime.now().strftime('%Y-%m-%d')
+        top3_str = ' '.join(
+            f"{i+1}위 {r['티커']}" for i, r in top30.head(3).iterrows()
+        )
+        valid_cnt = len(df)
+        uptrend_cnt = int(top30['5년우상향'].sum()) if '5년우상향' in top30.columns else 0
+        sector_counts = top30['섹터'].value_counts().head(3)
+        sector_str = ' '.join(f"{s}({c})" for s, c in sector_counts.items() if s)
+        summary_line = (
+            f"# {today_str} 주식 멀티팩터 Top{TOP_N}"
+            f" | 분석 {valid_cnt}종목(S&P500+NASDAQ100+S&P400)"
+            f" | {top3_str}"
+            f" | 섹터 {sector_str}"
+            f" | 5년우상향 {uptrend_cnt}/{len(top30)}"
+        )
+
+        # AI 코멘트 생성
+        ai_comment = generate_market_summary(top30, "stock", WEIGHTS_STOCK)
+
+        # 요약 + CSV 저장
+        with open(output_file, 'w', encoding='utf-8-sig', newline='') as f:
+            f.write(summary_line + '\n')
+            if ai_comment:
+                f.write(f"# AI코멘트: {ai_comment}\n")
+        top_disp[cols_show].to_csv(
+            output_file, index=False, encoding='utf-8', mode='a'
+        )
         logger.info(f"결과 저장: {output_file}")
 
     logger.info("=== 스크리닝 완료 ===")

@@ -24,7 +24,7 @@ python test_etf_refactored.py
 python test_smoke.py
 ```
 
-결과는 `results/` 폴더에 `daily_top30_YYYYMMDD_HHMMSS.csv` 또는 `etf_top30_YYYYMMDD_HHMMSS.csv` 형식으로 저장된다 (엑셀 호환을 위해 UTF-8-BOM 인코딩).
+결과는 `results/` 폴더에 `daily_top30_YYYYMMDD_HHMMSS.csv` 또는 `etf_top30_YYYYMMDD_HHMMSS.csv` 형식으로 저장된다 (엑셀 호환을 위해 UTF-8-BOM 인코딩). CSV 첫 줄은 한줄요약, 두 번째 줄은 Claude API 기반 AI 시장 코멘트(`# AI코멘트: ...`), 이후 데이터 행이 이어진다. API 키 미설정 시 AI 코멘트 줄은 생략된다.
 
 ## 아키텍처
 
@@ -34,6 +34,7 @@ config.py ───────────────────────�
 utils.py (config 임포트) ──────────────────┤
 data_fetcher.py (config 임포트) ───────────┤
 etf_utils.py (config 임포트) ──────────────┤
+ai_comment.py (config 임포트) ─────────────┤
                                             ▼
 test_daily_refactored.py (위 모듈 전체 임포트)
 test_etf_refactored.py   (위 모듈 전체 임포트)
@@ -45,6 +46,7 @@ test_etf_refactored.py   (위 모듈 전체 임포트)
 - **etf_utils.py** — Wikipedia에서 ETF 목록 스크래핑(일반 텍스트 파싱), 레버리지/인버스 ETF 필터링(티커 힌트 및 정규식 패턴).
 - **test_daily_refactored.py** — 주식 스크리닝 메인 스크립트. `yf.download()`로 일괄 배치 다운로드 후 개별 종목 병렬 분석(ThreadPoolExecutor, 8 워커). 19개 팩터 점수 산출.
 - **test_etf_refactored.py** — ETF 스크리닝 메인 스크립트. 개별 ETF별 `fetch_history_with_retry()`로 데이터 수집 후 병렬 분석. 12개 팩터 점수 산출. (배치 다운로드 미사용)
+- **ai_comment.py** — Claude API 기반 시장 요약 코멘트 생성. `generate_market_summary()`로 Top30 데이터에서 섹터/테마 분포, 수익률 트렌드를 분석하여 한국어 1-2문장 요약 생성. `.env`에서 `ANTHROPIC_API_KEY` 로드(python-dotenv). 키 미설정 또는 API 실패 시 빈 문자열 반환(graceful degradation).
 - **test_smoke.py** — 스모크 테스트. `fix_symbol`, `rsi`, `uptrend_by_regression`, `calculate_mdd`, `fetch_history_with_retry` 기본 동작 검증.
 
 ## 멀티팩터 점수 산출
@@ -70,3 +72,4 @@ test_etf_refactored.py   (위 모듈 전체 임포트)
 - **API 안정성:** 모든 외부 호출에 지수 백오프 재시도 로직 필요. yfinance는 초당 5회 호출 제한.
 - **진행 상황 보고:** 장시간 작업 시 50개 단위로 로그 출력.
 - **필터 조건:** 주식은 거래일 220일 이상 + 일평균 거래대금 $1억 이상. ETF는 거래일 220일(1년) + 1100일(5년) 이상 + 일평균 거래대금 $5천만 이상.
+- **API 키 관리:** `ANTHROPIC_API_KEY`는 `.env` 파일에 저장하고 `.gitignore`로 추적 제외. 코드에 키를 하드코딩하지 말 것. Claude API 모델/토큰 설정은 `config.py`에서 관리(`CLAUDE_MODEL`, `CLAUDE_MAX_TOKENS`).
