@@ -24,7 +24,7 @@ python test_etf_refactored.py
 python test_smoke.py
 ```
 
-결과는 `results/` 폴더에 `daily_top30_YYYYMMDD_HHMMSS.csv` 또는 `etf_top30_YYYYMMDD_HHMMSS.csv` 형식으로 저장된다 (엑셀 호환을 위해 UTF-8-BOM 인코딩). CSV 첫 줄은 한줄요약, 두 번째 줄은 Claude API 기반 AI 시장 코멘트(`# AI코멘트: ...`), 이후 데이터 행이 이어진다. API 키 미설정 시 AI 코멘트 줄은 생략된다.
+결과는 `results/` 폴더에 저장된다 (UTF-8-BOM 인코딩). CSV 파일(`daily_top30_YYYYMMDD_HHMMSS.csv`)은 순수 데이터만 포함하고, 서머리(날짜/Top3/섹터/AI코멘트 등)는 동일 이름의 `.txt` 파일로 별도 저장된다. API 키 미설정 시 AI 코멘트는 생략된다.
 
 ## 아키텍처
 

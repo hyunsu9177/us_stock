@@ -409,26 +409,29 @@ def main():
         uptrend_cnt = int(top30['5년우상향'].sum()) if '5년우상향' in top30.columns else 0
         sector_counts = top30['섹터'].value_counts().head(3)
         sector_str = ' '.join(f"{s}({c})" for s, c in sector_counts.items() if s)
-        summary_line = (
-            f"# {today_str} 주식 멀티팩터 Top{TOP_N}"
-            f" | 분석 {valid_cnt}종목(S&P500+NASDAQ100+S&P400)"
-            f" | {top3_str}"
-            f" | 섹터 {sector_str}"
-            f" | 5년우상향 {uptrend_cnt}/{len(top30)}"
-        )
-
         # AI 코멘트 생성
         ai_comment = generate_market_summary(top30, "stock", WEIGHTS_STOCK)
 
-        # 요약 + CSV 저장
-        with open(output_file, 'w', encoding='utf-8-sig', newline='') as f:
-            f.write(summary_line + '\n')
-            if ai_comment:
-                f.write(f"# AI코멘트: {ai_comment}\n")
+        # 서머리 → 별도 txt 파일 저장
+        summary_file = output_file.with_suffix('.txt')
+        summary_lines = [
+            f"{today_str} 주식 멀티팩터 Top{TOP_N}",
+            f"분석 {valid_cnt}종목(S&P500+NASDAQ100+S&P400)",
+            top3_str,
+            f"섹터 {sector_str}",
+            f"5년우상향 {uptrend_cnt}/{len(top30)}",
+        ]
+        if ai_comment:
+            summary_lines.append(f"AI코멘트: {ai_comment}")
+        with open(summary_file, 'w', encoding='utf-8-sig') as f:
+            f.write('\n'.join(summary_lines) + '\n')
+
+        # CSV 저장 (순수 데이터만)
         top_disp[cols_show].to_csv(
-            output_file, index=False, encoding='utf-8', mode='a'
+            output_file, index=False, encoding='utf-8-sig'
         )
         logger.info(f"결과 저장: {output_file}")
+        logger.info(f"서머리 저장: {summary_file}")
 
     logger.info("=== 스크리닝 완료 ===")
 
