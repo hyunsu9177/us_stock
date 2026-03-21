@@ -24,7 +24,10 @@ from config import (
     TOP_N, WEIGHTS_ETF, MAX_WORKERS, RESULTS_DIR, AUTO_SAVE_RESULTS,
     EXCLUDE_LEV_INV
 )
-from utils import rsi, calculate_multi_score, calculate_mdd, safe_pct, safe_clip
+from utils import (
+    rsi, calculate_multi_score, calculate_mdd, safe_pct, safe_clip,
+    format_output_dataframe
+)
 from data_fetcher import (
     fetch_history_with_retry, fetch_info_with_retry, extract_dividend_yield_ttm
 )
@@ -331,32 +334,21 @@ def main():
     topN.insert(0, "rank", range(1, len(topN) + 1))
 
     # 8) 출력 포매팅
-    def fmt_pct(x):
-        return "" if pd.isna(x) else f"{x*100:.2f}%"
+    percent_cols = [
+        "1주수익률", "3개월수익률", "1년수익률", "5년수익률",
+        "배당수익률", "MDD", "거래량변화율(20일)"
+    ]
+    price_cols = ["현재가", "52주최고가", "52주최저가"]
+    large_num_cols = {
+        "20일평균거래대금": ("20일평균거래대금", 10_000),
+        "AUM": ("AUM(억달러)", 1e8),
+    }
 
-    def fmt_num_10k(x):
-        return "" if pd.isna(x) else f"{x/10000:,.2f}"
+    display = format_output_dataframe(topN, percent_cols, price_cols, large_num_cols)
 
-    def fmt_price(x):
-        return "" if pd.isna(x) else f"{x:.2f}"
-
-    display = topN.copy()
-    for c in ["1주수익률", "3개월수익률", "1년수익률", "5년수익률", "배당수익률", "MDD"]:
-        if c in display.columns:
-            display[c] = display[c].apply(fmt_pct)
-    if "거래량변화율(20일)" in display.columns:
-        display["거래량변화율(20일)"] = display["거래량변화율(20일)"].apply(fmt_pct)
-    for c in ["현재가", "52주최고가", "52주최저가"]:
-        if c in display.columns:
-            display[c] = display[c].apply(fmt_price)
-    if "20일평균거래대금" in display.columns:
-        display["20일평균거래대금"] = display["20일평균거래대금"].apply(fmt_num_10k)
     if "운용보수" in display.columns:
-        display["운용보수(%)"] = display["운용보수"].apply(fmt_pct)
-    if "AUM" in display.columns:
-        display["AUM(억달러)"] = display["AUM"].apply(
-            lambda x: "" if pd.isna(x) else f"{x/1e8:,.2f}"
-        )
+        from utils import _fmt_pct
+        display["운용보수(%)"] = topN["운용보수"].apply(_fmt_pct)
 
     # 9) 결과 출력
     view_cols = [

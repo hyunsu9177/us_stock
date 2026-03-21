@@ -128,9 +128,11 @@ WIKI_USER_AGENT = (
 # yfinance 설정
 # =========================
 YF_RETRIES = 3
-YF_BACKOFF = 1.5
+YF_BACKOFF = 2.0
 YF_TIMEOUT = 10
 YF_RATE_LIMIT = 5  # 초당 최대 API 호출 수 (rate limit 방지)
+YF_INITIAL_DELAY_HISTORY = 2.0  # fetch_history_with_retry 초기 대기시간
+YF_INITIAL_DELAY_INFO = 1.0     # fetch_info_with_retry 초기 대기시간
 
 # =========================
 # 멀티스레딩 설정

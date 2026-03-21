@@ -337,6 +337,26 @@ def format_large_number(x, divisor: int = 10000) -> str:
     return "" if pd.isna(x) else f"{x/divisor:,.2f}"
 
 
+def _fmt_pct(x):
+    """비율 값을 퍼센트 문자열로 변환 (0.4214 → '42.14%')"""
+    return "" if pd.isna(x) else f"{x * 100:.2f}%"
+
+
+def _fmt_price(x):
+    """가격 값을 소수점 2자리 문자열로 변환"""
+    return "" if pd.isna(x) else f"{x:.2f}"
+
+
+def _fmt_round2(x):
+    """숫자를 소수점 2자리로 반올림한 문자열로 변환"""
+    return "" if pd.isna(x) else f"{float(x):.2f}"
+
+
+def _fmt_int(x):
+    """숫자를 정수 문자열로 변환"""
+    return "" if pd.isna(x) else f"{int(x)}"
+
+
 def format_output_dataframe(
     df: pd.DataFrame,
     percent_cols: list,
@@ -354,26 +374,34 @@ def format_output_dataframe(
     """
     display = df.copy()
 
-    # 퍼센트 컬럼 변환 (비율 → %)
+    # 퍼센트 컬럼 변환 (비율 → "42.14%" 문자열)
     for col in percent_cols:
         if col in display.columns:
-            display[col] = (display[col] * 100).round(2)
+            display[col] = display[col].apply(_fmt_pct)
 
-    # 가격 컬럼 반올림
+    # 가격 컬럼 포매팅
     for col in price_cols:
         if col in display.columns:
-            display[col] = display[col].round(2)
+            display[col] = display[col].apply(_fmt_price)
 
     # 큰 숫자 변환
     if large_num_cols:
         for orig_col, (new_col, divisor) in large_num_cols.items():
             if orig_col in display.columns:
-                display[new_col] = (display[orig_col] / divisor).round(2)
+                display[new_col] = display[orig_col].apply(
+                    lambda x, d=divisor: "" if pd.isna(x) else f"{x / d:,.2f}"
+                )
 
-    # 기타 숫자 컬럼 반올림
+    # 기타 숫자 컬럼 소수점 2자리 반올림
     for col in ['PER', 'PBR', 'RSI14', 'RSI거리', 'multi_score',
-                '부채비율', '베타', '52주고가근접도', '운용보수(%)']:
+                '부채비율', '베타', '20일변동성(%)', '20일변동성',
+                '운용보수(%)']:
         if col in display.columns:
-            display[col] = display[col].round(2)
+            display[col] = display[col].apply(_fmt_round2)
+
+    # 정수 컬럼
+    for col in ['5년우상향']:
+        if col in display.columns:
+            display[col] = display[col].apply(_fmt_int)
 
     return display

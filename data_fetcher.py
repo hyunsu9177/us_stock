@@ -1,6 +1,7 @@
 """
 데이터 수집 관련 함수들 (yfinance)
 """
+import random
 import time
 import logging
 import threading
@@ -9,7 +10,10 @@ from typing import Optional
 import pandas as pd
 import yfinance as yf
 
-from config import YF_RETRIES, YF_BACKOFF, YF_RATE_LIMIT
+from config import (
+    YF_RETRIES, YF_BACKOFF, YF_RATE_LIMIT,
+    YF_INITIAL_DELAY_HISTORY, YF_INITIAL_DELAY_INFO
+)
 
 logger = logging.getLogger(__name__)
 
@@ -27,8 +31,13 @@ class RateLimiter:
             now = time.monotonic()
             wait_time = self._min_interval - (now - self._last_time)
             if wait_time > 0:
-                time.sleep(wait_time)
-            self._last_time = time.monotonic()
+                # lock 해제 후 sleep하여 다른 스레드 블로킹 최소화
+                self._last_time = now + wait_time
+            else:
+                self._last_time = now
+                wait_time = 0
+        if wait_time > 0:
+            time.sleep(wait_time)
 
 
 _yf_limiter = RateLimiter(YF_RATE_LIMIT)
@@ -55,7 +64,7 @@ def fetch_history_with_retry(
     Raises:
         Exception: 최대 재시도 후에도 실패 시
     """
-    delay = 2.0  # rate limit 방지를 위해 증가
+    delay = YF_INITIAL_DELAY_HISTORY
     last_exc = None
 
     for attempt in range(YF_RETRIES):
@@ -68,11 +77,12 @@ def fetch_history_with_retry(
             )
         except Exception as e:
             last_exc = e
-            logger.debug(
+            logger.warning(
                 f"yfinance history 실패 ({symbol}, {period}) "
                 f"- 시도 {attempt + 1}/{YF_RETRIES}: {e}"
             )
-            time.sleep(delay)
+            jitter = random.uniform(0, 0.5)
+            time.sleep(delay + jitter)
             delay *= YF_BACKOFF
 
     logger.error(f"yfinance history 최종 실패: {symbol}, {period}")
@@ -89,7 +99,7 @@ def fetch_info_with_retry(symbol: str) -> dict:
     Returns:
         종목 정보 딕셔너리 (실패 시 빈 딕셔너리)
     """
-    delay = 1.0
+    delay = YF_INITIAL_DELAY_INFO
     last_exc = None
 
     for attempt in range(YF_RETRIES):
@@ -100,11 +110,12 @@ def fetch_info_with_retry(symbol: str) -> dict:
             return t.get_info() if hasattr(t, "get_info") else t.info
         except Exception as e:
             last_exc = e
-            logger.debug(
+            logger.warning(
                 f"yfinance info 실패 ({symbol}) "
                 f"- 시도 {attempt + 1}/{YF_RETRIES}: {e}"
             )
-            time.sleep(delay)
+            jitter = random.uniform(0, 0.5)
+            time.sleep(delay + jitter)
             delay *= YF_BACKOFF
 
     logger.warning(f"yfinance info 조회 실패: {symbol} - {last_exc}")
@@ -134,12 +145,17 @@ def extract_dividend_yield_ttm(
     """
     # 1) TTM 배당금 직접 계산
     try:
-        _yf_limiter.acquire()
+        if ticker is None:
+            _yf_limiter.acquire()
         t = ticker if ticker is not None else yf.Ticker(symbol)
         div = t.dividends
         if div is not None and not div.empty:
             end_date = hist_1y.index[-1]
-            start_date = end_date - pd.Timedelta(days=365)
+            start_date = end_date - pd.DateOffset(years=1)
+            # timezone 정규화
+            if hasattr(div.index, 'tz') and div.index.tz is not None:
+                if hasattr(start_date, 'tz') and start_date.tz is None:
+                    start_date = start_date.tz_localize(div.index.tz)
             div_ttm = float(div[div.index >= start_date].sum())
             last_close = float(hist_1y["Close"].iloc[-1])
             if last_close > 0:
@@ -151,7 +167,9 @@ def extract_dividend_yield_ttm(
     if info is None:
         info = fetch_info_with_retry(symbol)
     if isinstance(info, dict):
-        for key in ["yield", "dividendYield", "trailingAnnualDividendYield", "fiveYearAvgDividendYield"]:
+        # 주식: dividendYield 우선, ETF: yield 우선
+        for key in ["dividendYield", "yield", "trailingAnnualDividendYield",
+                     "fiveYearAvgDividendYield"]:
             value = info.get(key)
             if value is not None:
                 try:
@@ -170,6 +188,7 @@ def get_spy_baseline() -> tuple:
         (spy_1w, spy_1m): 1주/1개월 수익률
     """
     try:
+        _yf_limiter.acquire()
         spy = yf.Ticker("SPY")
         close = spy.history(period="1y", auto_adjust=False)['Close'].dropna()
 
